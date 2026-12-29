@@ -9,6 +9,38 @@ import (
 	"github.com/madalinpopa/rokit/regcom"
 )
 
+type regcomCase struct {
+	raw       string
+	want      string
+	regType   regcom.RegistryType
+	format    regcom.Format
+	year      int
+	sequence  int
+	county    county.County
+	hasCounty bool
+}
+
+func assertNumber(t *testing.T, got regcom.Number, want regcomCase) {
+	t.Helper()
+
+	if got.String() != want.want || got.IsZero() {
+		t.Errorf("String() = %q (zero=%v), want %q", got.String(), got.IsZero(), want.want)
+	}
+	if got.EUID() != "ROONRC."+want.want {
+		t.Errorf("EUID() = %q, want %q", got.EUID(), "ROONRC."+want.want)
+	}
+	if got.Type() != want.regType || got.Format() != want.format {
+		t.Errorf("Type/Format = (%q, %q), want (%q, %q)", got.Type(), got.Format(), want.regType, want.format)
+	}
+	if got.Year() != want.year || got.Sequence() != want.sequence {
+		t.Errorf("Year/Sequence = (%d, %d), want (%d, %d)", got.Year(), got.Sequence(), want.year, want.sequence)
+	}
+	gotCounty, hasCounty := got.County()
+	if hasCounty != want.hasCounty || gotCounty != want.county {
+		t.Errorf("County() = (%+v, %v), want (%+v, %v)", gotCounty, hasCounty, want.county, want.hasCounty)
+	}
+}
+
 func TestParse_success(t *testing.T) {
 	t.Parallel()
 
@@ -17,16 +49,7 @@ func TestParse_success(t *testing.T) {
 	bucuresti, _ := county.Parse("București")
 	calarasi, _ := county.Parse("Călărași")
 
-	tests := map[string]struct {
-		raw       string
-		want      string
-		regType   regcom.RegistryType
-		format    regcom.Format
-		year      int
-		sequence  int
-		county    county.County
-		hasCounty bool
-	}{
+	tests := map[string]regcomCase{
 		"classic company": {
 			raw:       "J12/1234/2005",
 			want:      "J12/1234/2005",
@@ -95,31 +118,7 @@ func TestParse_success(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Parse(%q) error = %v", tt.raw, err)
 			}
-			if got.String() != tt.want {
-				t.Errorf("String() = %q, want %q", got.String(), tt.want)
-			}
-			if got.EUID() != "ROONRC."+tt.want {
-				t.Errorf("EUID() = %q, want %q", got.EUID(), "ROONRC."+tt.want)
-			}
-			if got.IsZero() {
-				t.Errorf("IsZero() = true, want false")
-			}
-			if got.Type() != tt.regType {
-				t.Errorf("Type() = %q, want %q", got.Type(), tt.regType)
-			}
-			if got.Format() != tt.format {
-				t.Errorf("Format() = %q, want %q", got.Format(), tt.format)
-			}
-			if got.Year() != tt.year {
-				t.Errorf("Year() = %d, want %d", got.Year(), tt.year)
-			}
-			if got.Sequence() != tt.sequence {
-				t.Errorf("Sequence() = %d, want %d", got.Sequence(), tt.sequence)
-			}
-			gotCounty, hasCounty := got.County()
-			if hasCounty != tt.hasCounty || gotCounty != tt.county {
-				t.Errorf("County() = (%+v, %v), want (%+v, %v)", gotCounty, hasCounty, tt.county, tt.hasCounty)
-			}
+			assertNumber(t, got, tt)
 		})
 	}
 }
