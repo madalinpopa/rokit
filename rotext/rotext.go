@@ -35,10 +35,14 @@ func StripDiacritics(s string) string {
 }
 
 func Count(n int, singular, plural string) string {
+	rem := n % 100
+	if rem < 0 {
+		rem = -rem
+	}
 	switch {
-	case n == 1:
-		return "1 " + singular
-	case n == 0 || (n%100 >= 1 && n%100 < 20):
+	case n == 1 || n == -1:
+		return strconv.Itoa(n) + " " + singular
+	case n == 0 || (rem >= 1 && rem < 20):
 		return strconv.Itoa(n) + " " + plural
 	default:
 		return strconv.Itoa(n) + " de " + plural

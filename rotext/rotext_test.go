@@ -80,14 +80,21 @@ func TestCount_success(t *testing.T) {
 		n    int
 		want string
 	}{
-		"zero uses plural without preposition":     {n: 0, want: "0 organizații"},
-		"one uses singular":                        {n: 1, want: "1 organizație"},
-		"two uses plural without preposition":      {n: 2, want: "2 organizații"},
-		"nineteen uses plural without preposition": {n: 19, want: "19 organizații"},
-		"twenty uses preposition":                  {n: 20, want: "20 de organizații"},
-		"one hundred uses preposition":             {n: 100, want: "100 de organizații"},
-		"one hundred one omits preposition":        {n: 101, want: "101 organizații"},
-		"one hundred twenty uses preposition":      {n: 120, want: "120 de organizații"},
+		"zero uses plural without preposition":         {n: 0, want: "0 organizații"},
+		"one uses singular":                            {n: 1, want: "1 organizație"},
+		"two uses plural without preposition":          {n: 2, want: "2 organizații"},
+		"nineteen uses plural without preposition":     {n: 19, want: "19 organizații"},
+		"twenty uses preposition":                      {n: 20, want: "20 de organizații"},
+		"one hundred uses preposition":                 {n: 100, want: "100 de organizații"},
+		"one hundred one omits preposition":            {n: 101, want: "101 organizații"},
+		"one hundred twenty uses preposition":          {n: 120, want: "120 de organizații"},
+		"negative one uses singular":                   {n: -1, want: "-1 organizație"},
+		"negative two omits preposition":               {n: -2, want: "-2 organizații"},
+		"negative nineteen omits preposition":          {n: -19, want: "-19 organizații"},
+		"negative twenty uses preposition":             {n: -20, want: "-20 de organizații"},
+		"negative one hundred uses preposition":        {n: -100, want: "-100 de organizații"},
+		"negative one hundred one omits preposition":   {n: -101, want: "-101 organizații"},
+		"negative one hundred twenty uses preposition": {n: -120, want: "-120 de organizații"},
 	}
 
 	for name, tt := range tests {
