@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+vars:
+  TOOLS_DIR: '{{.ROOT_DIR}}/.bin/tools'
+  GOLANGCI_LINT: '{{.TOOLS_DIR}}/golangci-lint'
+  GOLANGCI_LINT_VERSION: 2.16.0
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - '{{.TASK_EXE}} --list'
+    silent: true
+    interactive: true
+
+  init:golangci-lint:
+    desc: Install pinned golangci-lint into .bin/tools
+    status:
+      - test "$({{.GOLANGCI_LINT}} version --short 2>/dev/null)" = "{{.GOLANGCI_LINT_VERSION}}"
+    cmd: curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b {{.TOOLS_DIR}} v{{.GOLANGCI_LINT_VERSION}}
+
+  fmt:
+    desc: Format Go files in place
+    deps: ['init:golangci-lint']
+    cmd: '{{.GOLANGCI_LINT}} fmt ./...'
+
+  fmt:check:
+    desc: Verify Go files are formatted without modifying them
+    deps: ['init:golangci-lint']
+    cmd: '{{.GOLANGCI_LINT}} fmt --diff ./...'
+
+  vet:
+    desc: Run go vet
+    cmd: go vet ./...
+
+  lint:
+    desc: Run golangci-lint
+    deps: ['init:golangci-lint']
+    cmd: '{{.GOLANGCI_LINT}} run ./...'
+
+  test:
+    desc: Run tests with the race detector
+    cmd: go test -race -count=1 ./... {{.CLI_ARGS}}
+
+  test:cover:
+    desc: Run tests with the race detector and coverage
+    cmd: go test -race -count=1 -cover ./... {{.CLI_ARGS}}
+
+  check:
+    desc: Run formatting check, vet, lint, and tests
+    cmds:
+      - task: fmt:check
+      - task: vet
+      - task: lint
+      - task: test:cover
