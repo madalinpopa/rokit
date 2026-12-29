@@ -34,6 +34,23 @@ func (c Code) IsZero() bool {
 	return c == Code{}
 }
 
+func (c Code) MarshalText() ([]byte, error) {
+	return []byte(c.code), nil
+}
+
+func (c Code) AppendText(b []byte) ([]byte, error) {
+	return append(b, c.code...), nil
+}
+
+func (c *Code) UnmarshalText(text []byte) error {
+	parsed, err := ParseOptional(string(text))
+	if err != nil {
+		return err
+	}
+	*c = parsed
+	return nil
+}
+
 func asciiDigits(s string) bool {
 	for i := range len(s) {
 		if s[i] < '0' || s[i] > '9' {

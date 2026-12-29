@@ -1,6 +1,7 @@
 package caen_test
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"testing"
 
@@ -90,5 +91,60 @@ func TestParseOptional_success(t *testing.T) {
 	}
 	if got.String() != "6201" {
 		t.Errorf("ParseOptional() = %q, want 6201", got)
+	}
+}
+
+func TestTextEncoding_success(t *testing.T) {
+	t.Parallel()
+
+	type payload struct {
+		CAEN caen.Code `json:"caen,omitzero"`
+	}
+
+	code, err := caen.Parse("0111")
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	text, err := code.MarshalText()
+	if err != nil || string(text) != "0111" {
+		t.Fatalf("MarshalText() = (%q, %v), want (\"0111\", nil)", text, err)
+	}
+	appended, err := code.AppendText([]byte("code="))
+	if err != nil || string(appended) != "code=0111" {
+		t.Fatalf("AppendText() = (%q, %v), want (\"code=0111\", nil)", appended, err)
+	}
+
+	raw, err := json.Marshal(payload{CAEN: code})
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	if string(raw) != `{"caen":"0111"}` {
+		t.Fatalf("json.Marshal() = %s, want {\"caen\":\"0111\"}", raw)
+	}
+
+	var decoded payload
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+	if decoded.CAEN != code {
+		t.Errorf("decoded CAEN = %q, want %q", decoded.CAEN, code)
+	}
+
+	var empty payload
+	if err := json.Unmarshal([]byte(`{"caen":""}`), &empty); err != nil {
+		t.Fatalf("json.Unmarshal(empty) error = %v", err)
+	}
+	if !empty.CAEN.IsZero() {
+		t.Errorf("decoded empty CAEN = %q, want zero", empty.CAEN)
+	}
+}
+
+func TestTextEncoding_failed(t *testing.T) {
+	t.Parallel()
+
+	var code caen.Code
+	if err := code.UnmarshalText([]byte("111")); !errors.Is(err, caen.ErrInvalid) {
+		t.Errorf("UnmarshalText() error = %v, want %v", err, caen.ErrInvalid)
 	}
 }
