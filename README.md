@@ -53,6 +53,12 @@ func main() {
 ## Testing
 
 ```sh
+task check
+```
+
+Or directly with Go:
+
+```sh
 go test -race ./...
 go vet ./...
 ```
