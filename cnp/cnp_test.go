@@ -13,6 +13,39 @@ import (
 	"github.com/madalinpopa/rokit/county"
 )
 
+type cnpCase struct {
+	raw             string
+	want            string
+	sex             cnp.Sex
+	foreignResident bool
+	birthDate       time.Time
+	hasBirthDate    bool
+	county          county.County
+	hasCounty       bool
+}
+
+func assertCNP(t *testing.T, got cnp.CNP, want cnpCase) {
+	t.Helper()
+
+	if got.String() != want.want || got.IsZero() {
+		t.Errorf("String() = %q (zero=%v), want %q", got.String(), got.IsZero(), want.want)
+	}
+	if got.Sex() != want.sex || got.ForeignResident() != want.foreignResident {
+		t.Errorf("Sex/ForeignResident = (%q, %v), want (%q, %v)", got.Sex(), got.ForeignResident(), want.sex, want.foreignResident)
+	}
+	birthDate, hasBirthDate := got.BirthDate()
+	if hasBirthDate != want.hasBirthDate || !birthDate.Equal(want.birthDate) {
+		t.Errorf("BirthDate() = (%v, %v), want (%v, %v)", birthDate, hasBirthDate, want.birthDate, want.hasBirthDate)
+	}
+	gotCounty, hasCounty := got.County()
+	if hasCounty != want.hasCounty || gotCounty != want.county {
+		t.Errorf("County() = (%+v, %v), want (%+v, %v)", gotCounty, hasCounty, want.county, want.hasCounty)
+	}
+	if wantMasked := want.want[:7] + "******"; got.Masked() != wantMasked {
+		t.Errorf("Masked() = %q, want %q", got.Masked(), wantMasked)
+	}
+}
+
 func TestParse_success(t *testing.T) {
 	t.Parallel()
 
@@ -20,16 +53,7 @@ func TestParse_success(t *testing.T) {
 	bucuresti, _ := county.Parse("București")
 	calarasi, _ := county.Parse("Călărași")
 
-	tests := map[string]struct {
-		raw             string
-		want            string
-		sex             cnp.Sex
-		foreignResident bool
-		birthDate       time.Time
-		hasBirthDate    bool
-		county          county.County
-		hasCounty       bool
-	}{
+	tests := map[string]cnpCase{
 		"1900s male in Cluj": {
 			raw:          "1800101120017",
 			want:         "1800101120017",
@@ -111,29 +135,7 @@ func TestParse_success(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Parse(%q) error = %v", tt.raw, err)
 			}
-			if got.String() != tt.want {
-				t.Errorf("String() = %q, want %q", got.String(), tt.want)
-			}
-			if got.IsZero() {
-				t.Errorf("IsZero() = true, want false")
-			}
-			if got.Sex() != tt.sex {
-				t.Errorf("Sex() = %q, want %q", got.Sex(), tt.sex)
-			}
-			if got.ForeignResident() != tt.foreignResident {
-				t.Errorf("ForeignResident() = %v, want %v", got.ForeignResident(), tt.foreignResident)
-			}
-			birthDate, hasBirthDate := got.BirthDate()
-			if hasBirthDate != tt.hasBirthDate || !birthDate.Equal(tt.birthDate) {
-				t.Errorf("BirthDate() = (%v, %v), want (%v, %v)", birthDate, hasBirthDate, tt.birthDate, tt.hasBirthDate)
-			}
-			gotCounty, hasCounty := got.County()
-			if hasCounty != tt.hasCounty || gotCounty != tt.county {
-				t.Errorf("County() = (%+v, %v), want (%+v, %v)", gotCounty, hasCounty, tt.county, tt.hasCounty)
-			}
-			if wantMasked := tt.want[:7] + "******"; got.Masked() != wantMasked {
-				t.Errorf("Masked() = %q, want %q", got.Masked(), wantMasked)
-			}
+			assertCNP(t, got, tt)
 		})
 	}
 }
