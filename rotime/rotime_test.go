@@ -242,6 +242,10 @@ func TestDayHeading_success(t *testing.T) {
 		now  time.Time
 		want string
 	}{
+		"zero time": {
+			now:  time.Date(2026, time.December, 15, 10, 0, 0, 0, loc),
+			want: "",
+		},
 		"today": {
 			t:    time.Date(2026, time.December, 15, 7, 5, 0, 0, loc),
 			now:  time.Date(2026, time.December, 15, 10, 0, 0, 0, loc),
@@ -277,5 +281,30 @@ func TestDayHeading_success(t *testing.T) {
 				t.Errorf("DayHeading(%v, %v) = %q, want %q", tt.t, tt.now, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNilLocation_success(t *testing.T) {
+	t.Parallel()
+
+	loc := bucharest(t)
+	now := time.Date(2026, time.December, 15, 10, 0, 0, 0, loc)
+	today := time.Date(2026, time.December, 15, 9, 5, 0, 0, loc)
+	older := time.Date(2025, time.March, 3, 10, 0, 0, 0, loc)
+
+	if got := rotime.ShortDateWithYear(older, nil); got != "3 mar. 2025" {
+		t.Errorf("ShortDateWithYear(nil) = %q, want 3 mar. 2025", got)
+	}
+	if got := rotime.ShortDate(today, now, nil); got != "15 dec." {
+		t.Errorf("ShortDate(nil) = %q, want 15 dec.", got)
+	}
+	if got := rotime.ShortDateOrToday(today, now, nil); got != "Azi, 09:05" {
+		t.Errorf("ShortDateOrToday(nil) = %q, want Azi, 09:05", got)
+	}
+	if got := rotime.DayHeading(today, now, nil); got != "Azi, 15 decembrie 2026" {
+		t.Errorf("DayHeading(nil) = %q, want Azi, 15 decembrie 2026", got)
+	}
+	if got := rotime.Relative(older, now, nil); got != "3 mar. 2025" {
+		t.Errorf("Relative(nil) = %q, want 3 mar. 2025", got)
 	}
 }

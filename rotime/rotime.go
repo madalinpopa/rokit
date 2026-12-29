@@ -32,7 +32,7 @@ func ShortDateWithYear(t time.Time, loc *time.Location) string {
 	if t.IsZero() {
 		return ""
 	}
-	local := t.In(loc)
+	local := inLocation(t, loc)
 	return formatDayMonth(local) + " " + strconv.Itoa(local.Year())
 }
 
@@ -40,8 +40,8 @@ func ShortDate(t, now time.Time, loc *time.Location) string {
 	if t.IsZero() {
 		return ""
 	}
-	local := t.In(loc)
-	nowLocal := now.In(loc)
+	local := inLocation(t, loc)
+	nowLocal := inLocation(now, loc)
 	date := formatDayMonth(local)
 	if local.Year() == nowLocal.Year() {
 		return date
@@ -53,8 +53,8 @@ func ShortDateOrToday(t, now time.Time, loc *time.Location) string {
 	if t.IsZero() {
 		return ""
 	}
-	local := t.In(loc)
-	nowLocal := now.In(loc)
+	local := inLocation(t, loc)
+	nowLocal := inLocation(now, loc)
 	if local.Year() == nowLocal.Year() && local.YearDay() == nowLocal.YearDay() {
 		return "Azi, " + local.Format("15:04")
 	}
@@ -62,9 +62,12 @@ func ShortDateOrToday(t, now time.Time, loc *time.Location) string {
 }
 
 func DayHeading(t, now time.Time, loc *time.Location) string {
-	local := t.In(loc)
+	if t.IsZero() {
+		return ""
+	}
+	local := inLocation(t, loc)
 	y, m, d := local.Date()
-	ny, nm, nd := now.In(loc).Date()
+	ny, nm, nd := inLocation(now, loc).Date()
 	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	today := time.Date(ny, nm, nd, 0, 0, 0, 0, time.UTC)
 
@@ -77,6 +80,13 @@ func DayHeading(t, now time.Time, loc *time.Location) string {
 	default:
 		return weekdays[local.Weekday()] + ", " + date
 	}
+}
+
+func inLocation(t time.Time, loc *time.Location) time.Time {
+	if loc == nil {
+		return t
+	}
+	return t.In(loc)
 }
 
 func formatDayMonth(local time.Time) string {
