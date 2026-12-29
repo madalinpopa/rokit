@@ -242,6 +242,10 @@ func TestLookupMapping_success(t *testing.T) {
 			t.Errorf("VATPayer.Bool() = (%v, %v), want (true, true)", vat, set)
 		}
 	})
+}
+
+func TestLookupStatusMapping_success(t *testing.T) {
+	t.Parallel()
 
 	t.Run("marks an inactive or deregistered company as inactive and a non-payer as no", func(t *testing.T) {
 		t.Parallel()
@@ -290,19 +294,19 @@ func TestLookupMapping_success(t *testing.T) {
 			t.Errorf("VATPayer.Bool() = (%v, %v), want (false, false)", vat, set)
 		}
 	})
+}
 
-	t.Run("leaves an invalid CAEN code and registration date empty", func(t *testing.T) {
-		t.Parallel()
+func TestLookupPartialInvalidFields_success(t *testing.T) {
+	t.Parallel()
 
-		got, err := lookup(t, found(`"denumire":"Ferma Verde SRL","cod_CAEN":"111","data_inregistrare":"01.03.2005"`, ""))
-		if err != nil {
-			t.Fatalf("Lookup() error = %v", err)
-		}
+	got, err := lookup(t, found(`"denumire":"Ferma Verde SRL","cod_CAEN":"111","data_inregistrare":"01.03.2005"`, ""))
+	if err != nil {
+		t.Fatalf("Lookup() error = %v", err)
+	}
 
-		if !got.CAENCode.IsZero() || !got.RegistrationDate.IsZero() {
-			t.Errorf("Lookup() = CAEN %q, date %v, want both empty", got.CAENCode, got.RegistrationDate)
-		}
-	})
+	if !got.CAENCode.IsZero() || !got.RegistrationDate.IsZero() {
+		t.Errorf("Lookup() = CAEN %q, date %v, want both empty", got.CAENCode, got.RegistrationDate)
+	}
 }
 
 func TestLookupLocation_success(t *testing.T) {
@@ -408,6 +412,10 @@ func TestLookupCache_success(t *testing.T) {
 			t.Errorf("server calls = %d, want 2", got)
 		}
 	})
+}
+
+func TestLookupCacheBypass_success(t *testing.T) {
+	t.Parallel()
 
 	t.Run("allows disabling the cache", func(t *testing.T) {
 		t.Parallel()
@@ -497,6 +505,10 @@ func TestLookupThrottle_success(t *testing.T) {
 			}
 		})
 	})
+}
+
+func TestLookupQueue_success(t *testing.T) {
+	t.Parallel()
 
 	t.Run("rejects requests that cannot start before the lookup timeout without delaying later ones", func(t *testing.T) {
 		t.Parallel()
@@ -541,50 +553,50 @@ func TestLookupThrottle_success(t *testing.T) {
 func TestLookupCoalescing_success(t *testing.T) {
 	t.Parallel()
 
-	t.Run("coalesces concurrent lookups for the same CUI into one upstream request", func(t *testing.T) {
-		t.Parallel()
-
-		synctest.Test(t, func(t *testing.T) {
-			release := make(chan struct{})
-			var calls atomic.Int32
-			httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-				if calls.Add(1) == 1 {
-					<-release
-				}
-				return &http.Response{
-					StatusCode: http.StatusOK,
-					Body:       io.NopCloser(strings.NewReader(found(`"denumire":"Ferma Verde SRL"`, ""))),
-				}, nil
-			})}
-			client := newClient(t, anaf.WithHTTPClient(httpClient))
-			id := parseCUI(t, testCUI)
-
-			const callers = 5
-			results := make([]anaf.Company, callers)
-			errs := make([]error, callers)
-			var wg sync.WaitGroup
-			for i := range callers {
-				wg.Go(func() {
-					results[i], errs[i] = client.Lookup(t.Context(), id)
-				})
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var calls atomic.Int32
+		httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			if calls.Add(1) == 1 {
+				<-release
 			}
-			synctest.Wait()
-			close(release)
-			wg.Wait()
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(found(`"denumire":"Ferma Verde SRL"`, ""))),
+			}, nil
+		})}
+		client := newClient(t, anaf.WithHTTPClient(httpClient))
+		id := parseCUI(t, testCUI)
 
-			if got := calls.Load(); got != 1 {
-				t.Fatalf("upstream calls = %d, want 1", got)
+		const callers = 5
+		results := make([]anaf.Company, callers)
+		errs := make([]error, callers)
+		var wg sync.WaitGroup
+		for i := range callers {
+			wg.Go(func() {
+				results[i], errs[i] = client.Lookup(t.Context(), id)
+			})
+		}
+		synctest.Wait()
+		close(release)
+		wg.Wait()
+
+		if got := calls.Load(); got != 1 {
+			t.Fatalf("upstream calls = %d, want 1", got)
+		}
+		for i := range callers {
+			if errs[i] != nil {
+				t.Errorf("caller %d error = %v", i, errs[i])
 			}
-			for i := range callers {
-				if errs[i] != nil {
-					t.Errorf("caller %d error = %v", i, errs[i])
-				}
-				if results[i].Name != "Ferma Verde SRL" {
-					t.Errorf("caller %d name = %q, want Ferma Verde SRL", i, results[i].Name)
-				}
+			if results[i].Name != "Ferma Verde SRL" {
+				t.Errorf("caller %d name = %q, want Ferma Verde SRL", i, results[i].Name)
 			}
-		})
+		}
 	})
+}
+
+func TestLookupCoalescingCancellation_success(t *testing.T) {
+	t.Parallel()
 
 	t.Run("canceling one caller does not cancel the shared request for another", func(t *testing.T) {
 		t.Parallel()
@@ -740,6 +752,10 @@ func TestLookup_failed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLookupResponse_failed(t *testing.T) {
+	t.Parallel()
 
 	t.Run("returns ErrUnavailable for a redirect without following it", func(t *testing.T) {
 		t.Parallel()
