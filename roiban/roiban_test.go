@@ -8,17 +8,36 @@ import (
 	"github.com/madalinpopa/rokit/roiban"
 )
 
+type ibanCase struct {
+	raw       string
+	want      string
+	formatted string
+	bankCode  string
+	account   string
+	treasury  bool
+}
+
+func assertIBAN(t *testing.T, got roiban.IBAN, want ibanCase) {
+	t.Helper()
+
+	if got.String() != want.want || got.IsZero() {
+		t.Errorf("String() = %q (zero=%v), want %q", got.String(), got.IsZero(), want.want)
+	}
+	if got.Formatted() != want.formatted {
+		t.Errorf("Formatted() = %q, want %q", got.Formatted(), want.formatted)
+	}
+	if got.BankCode() != want.bankCode || got.Account() != want.account {
+		t.Errorf("BankCode/Account = (%q, %q), want (%q, %q)", got.BankCode(), got.Account(), want.bankCode, want.account)
+	}
+	if got.IsTreasury() != want.treasury {
+		t.Errorf("IsTreasury() = %v, want %v", got.IsTreasury(), want.treasury)
+	}
+}
+
 func TestParse_success(t *testing.T) {
 	t.Parallel()
 
-	tests := map[string]struct {
-		raw       string
-		want      string
-		formatted string
-		bankCode  string
-		account   string
-		treasury  bool
-	}{
+	tests := map[string]ibanCase{
 		"ISO standard example": {
 			raw:       "RO49AAAA1B31007593840000",
 			want:      "RO49AAAA1B31007593840000",
@@ -51,24 +70,7 @@ func TestParse_success(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Parse(%q) error = %v", tt.raw, err)
 			}
-			if got.String() != tt.want {
-				t.Errorf("String() = %q, want %q", got.String(), tt.want)
-			}
-			if got.Formatted() != tt.formatted {
-				t.Errorf("Formatted() = %q, want %q", got.Formatted(), tt.formatted)
-			}
-			if got.BankCode() != tt.bankCode {
-				t.Errorf("BankCode() = %q, want %q", got.BankCode(), tt.bankCode)
-			}
-			if got.Account() != tt.account {
-				t.Errorf("Account() = %q, want %q", got.Account(), tt.account)
-			}
-			if got.IsTreasury() != tt.treasury {
-				t.Errorf("IsTreasury() = %v, want %v", got.IsTreasury(), tt.treasury)
-			}
-			if got.IsZero() {
-				t.Errorf("IsZero() = true, want false")
-			}
+			assertIBAN(t, got, tt)
 		})
 	}
 }
