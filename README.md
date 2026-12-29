@@ -6,10 +6,10 @@ Requires Go 1.27+.
 
 ## Packages
 
-- `anaf` — Hardened HTTP client for the ANAF PlatitorTVA v9 API with request spacing, in-memory TTL cache, response size limit, redirect rejection, diacritic normalization, and structured address/county resolution.
-- `cui` — Romanian CUI parser and checksum validator (`Parse`, `ParseOptional`, `WithPrefix`).
-- `caen` — 4-digit CAEN code parser and validator (`Parse`, `ParseOptional`).
-- `county` — Romania's 41 counties plus București with auto codes (`All`, `Parse`, `ParseOptional`, `ParseCode`, `Match`).
+- `anaf` — Hardened HTTP client for the ANAF PlatitorTVA v9 API with request spacing, in-flight coalescing, in-memory TTL cache, response size limit, redirect rejection, diacritic normalization, and structured address/county resolution.
+- `cui` — Romanian CUI parser and checksum validator (`Parse`, `ParseOptional`, `WithPrefix`, `Int64`, text/JSON marshaling).
+- `caen` — 4-digit CAEN code parser and validator (`Parse`, `ParseOptional`, text/JSON marshaling).
+- `county` — Romania's 41 counties plus București with auto codes (`All`, `Parse`, `ParseOptional`, `ParseCode`, `Lookup`, `Match`, text/JSON marshaling).
 - `rotime` — `Europe/Bucharest` location helper and Romanian short, heading, and relative date formatters.
 - `rotext` — Romanian diacritic normalization (`Ş/Ţ` → `Ș/Ț`), diacritic stripping, whitespace normalization, and numeral agreement (`Count`).
 
