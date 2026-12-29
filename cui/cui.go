@@ -49,8 +49,33 @@ func (c CUI) WithPrefix() string {
 	return "RO" + c.digits
 }
 
+func (c CUI) Int64() int64 {
+	var n int64
+	for i := range len(c.digits) {
+		n = n*10 + int64(c.digits[i]-'0')
+	}
+	return n
+}
+
 func (c CUI) IsZero() bool {
 	return c == CUI{}
+}
+
+func (c CUI) MarshalText() ([]byte, error) {
+	return []byte(c.digits), nil
+}
+
+func (c CUI) AppendText(b []byte) ([]byte, error) {
+	return append(b, c.digits...), nil
+}
+
+func (c *CUI) UnmarshalText(text []byte) error {
+	parsed, err := ParseOptional(string(text))
+	if err != nil {
+		return err
+	}
+	*c = parsed
+	return nil
 }
 
 func controlDigit(body string) byte {

@@ -1,6 +1,7 @@
 package cui_test
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"testing"
 
@@ -119,5 +120,83 @@ func TestParseOptional_failed(t *testing.T) {
 
 	if _, err := cui.ParseOptional("18547291"); !errors.Is(err, cui.ErrInvalid) {
 		t.Errorf("ParseOptional() error = %v, want %v", err, cui.ErrInvalid)
+	}
+}
+
+func TestInt64_success(t *testing.T) {
+	t.Parallel()
+
+	id, err := cui.Parse("RO 18547290")
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if got := id.Int64(); got != 18547290 {
+		t.Errorf("Int64() = %d, want 18547290", got)
+	}
+	if got := (cui.CUI{}).Int64(); got != 0 {
+		t.Errorf("zero Int64() = %d, want 0", got)
+	}
+}
+
+func TestTextEncoding_success(t *testing.T) {
+	t.Parallel()
+
+	type payload struct {
+		CUI cui.CUI `json:"cui,omitzero"`
+	}
+
+	id, err := cui.Parse("18547290")
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	text, err := id.MarshalText()
+	if err != nil || string(text) != "18547290" {
+		t.Fatalf("MarshalText() = (%q, %v), want (\"18547290\", nil)", text, err)
+	}
+	appended, err := id.AppendText([]byte("id="))
+	if err != nil || string(appended) != "id=18547290" {
+		t.Fatalf("AppendText() = (%q, %v), want (\"id=18547290\", nil)", appended, err)
+	}
+
+	raw, err := json.Marshal(payload{CUI: id})
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	if string(raw) != `{"cui":"18547290"}` {
+		t.Fatalf("json.Marshal() = %s, want {\"cui\":\"18547290\"}", raw)
+	}
+
+	var decoded payload
+	if err := json.Unmarshal([]byte(`{"cui":"RO 18547290"}`), &decoded); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+	if decoded.CUI != id {
+		t.Errorf("decoded CUI = %q, want %q", decoded.CUI, id)
+	}
+
+	var empty payload
+	if err := json.Unmarshal([]byte(`{"cui":""}`), &empty); err != nil {
+		t.Fatalf("json.Unmarshal(empty) error = %v", err)
+	}
+	if !empty.CUI.IsZero() {
+		t.Errorf("decoded empty CUI = %q, want zero", empty.CUI)
+	}
+
+	omitted, err := json.Marshal(payload{})
+	if err != nil {
+		t.Fatalf("json.Marshal(zero) error = %v", err)
+	}
+	if string(omitted) != `{}` {
+		t.Errorf("json.Marshal(zero) = %s, want {}", omitted)
+	}
+}
+
+func TestTextEncoding_failed(t *testing.T) {
+	t.Parallel()
+
+	var id cui.CUI
+	if err := id.UnmarshalText([]byte("18547291")); !errors.Is(err, cui.ErrInvalid) {
+		t.Errorf("UnmarshalText() error = %v, want %v", err, cui.ErrInvalid)
 	}
 }
