@@ -1,6 +1,7 @@
 package county_test
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"testing"
@@ -204,4 +205,88 @@ func TestAll_success(t *testing.T) {
 			t.Errorf("All()[0] = %q after changing a previous result, want Alba", got[0])
 		}
 	})
+}
+
+func TestLookup_success(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		raw  string
+		want string
+		ok   bool
+	}{
+		"uppercase code":       {raw: "CJ", want: "Cluj", ok: true},
+		"lowercase code":       {raw: " b ", want: "București", ok: true},
+		"canonical name":       {raw: "Argeș", want: "Argeș", ok: true},
+		"messy prefixed name":  {raw: "JUD. BISTRITA NASAUD", want: "Bistrița-Năsăud", ok: true},
+		"municipiul with code": {raw: "MUNICIPIUL BUCUREŞTI", want: "București", ok: true},
+		"unknown":              {raw: "Atlantida", want: "", ok: false},
+		"empty":                {raw: "", want: "", ok: false},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			got, ok := county.Lookup(tt.raw)
+			if ok != tt.ok || got.String() != tt.want {
+				t.Errorf("Lookup(%q) = (%q, %v), want (%q, %v)", tt.raw, got.String(), ok, tt.want, tt.ok)
+			}
+		})
+	}
+}
+
+func TestTextEncoding_success(t *testing.T) {
+	t.Parallel()
+
+	type payload struct {
+		County county.County `json:"county,omitzero"`
+	}
+
+	cluj, err := county.Parse("Cluj")
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	text, err := cluj.MarshalText()
+	if err != nil || string(text) != "Cluj" {
+		t.Fatalf("MarshalText() = (%q, %v), want (\"Cluj\", nil)", text, err)
+	}
+	appended, err := cluj.AppendText([]byte("county="))
+	if err != nil || string(appended) != "county=Cluj" {
+		t.Fatalf("AppendText() = (%q, %v), want (\"county=Cluj\", nil)", appended, err)
+	}
+
+	raw, err := json.Marshal(payload{County: cluj})
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	if string(raw) != `{"county":"Cluj"}` {
+		t.Fatalf("json.Marshal() = %s, want {\"county\":\"Cluj\"}", raw)
+	}
+
+	var decoded payload
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+	if decoded.County != cluj {
+		t.Errorf("decoded County = %+v, want %+v", decoded.County, cluj)
+	}
+
+	var empty payload
+	if err := json.Unmarshal([]byte(`{"county":""}`), &empty); err != nil {
+		t.Fatalf("json.Unmarshal(empty) error = %v", err)
+	}
+	if !empty.County.IsZero() {
+		t.Errorf("decoded empty County = %q, want zero", empty.County)
+	}
+}
+
+func TestTextEncoding_failed(t *testing.T) {
+	t.Parallel()
+
+	var c county.County
+	if err := c.UnmarshalText([]byte("Atlantida")); !errors.Is(err, county.ErrUnknown) {
+		t.Errorf("UnmarshalText() error = %v, want %v", err, county.ErrUnknown)
+	}
 }

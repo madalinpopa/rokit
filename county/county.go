@@ -104,6 +104,10 @@ func ParseCode(raw string) (County, error) {
 	return County{}, ErrUnknown
 }
 
+func Lookup(raw string) (County, bool) {
+	return Match(raw, raw)
+}
+
 func Match(code, name string) (County, bool) {
 	if c, err := ParseCode(code); err == nil {
 		return c, true
@@ -126,6 +130,23 @@ func (c County) String() string {
 
 func (c County) IsZero() bool {
 	return c == County{}
+}
+
+func (c County) MarshalText() ([]byte, error) {
+	return []byte(c.name), nil
+}
+
+func (c County) AppendText(b []byte) ([]byte, error) {
+	return append(b, c.name...), nil
+}
+
+func (c *County) UnmarshalText(text []byte) error {
+	parsed, err := ParseOptional(string(text))
+	if err != nil {
+		return err
+	}
+	*c = parsed
+	return nil
 }
 
 func normalizeKey(name string) string {
