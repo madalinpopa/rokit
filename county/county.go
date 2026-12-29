@@ -11,59 +11,61 @@ import (
 var ErrUnknown = errors.New("unknown county")
 
 type County struct {
-	code string
-	name string
+	code        string
+	numericCode string
+	name        string
 }
 
 var counties = []County{
-	{code: "AB", name: "Alba"},
-	{code: "AR", name: "Arad"},
-	{code: "AG", name: "Argeș"},
-	{code: "BC", name: "Bacău"},
-	{code: "BH", name: "Bihor"},
-	{code: "BN", name: "Bistrița-Năsăud"},
-	{code: "BT", name: "Botoșani"},
-	{code: "BV", name: "Brașov"},
-	{code: "BR", name: "Brăila"},
-	{code: "B", name: "București"},
-	{code: "BZ", name: "Buzău"},
-	{code: "CS", name: "Caraș-Severin"},
-	{code: "CL", name: "Călărași"},
-	{code: "CJ", name: "Cluj"},
-	{code: "CT", name: "Constanța"},
-	{code: "CV", name: "Covasna"},
-	{code: "DB", name: "Dâmbovița"},
-	{code: "DJ", name: "Dolj"},
-	{code: "GL", name: "Galați"},
-	{code: "GR", name: "Giurgiu"},
-	{code: "GJ", name: "Gorj"},
-	{code: "HR", name: "Harghita"},
-	{code: "HD", name: "Hunedoara"},
-	{code: "IL", name: "Ialomița"},
-	{code: "IS", name: "Iași"},
-	{code: "IF", name: "Ilfov"},
-	{code: "MM", name: "Maramureș"},
-	{code: "MH", name: "Mehedinți"},
-	{code: "MS", name: "Mureș"},
-	{code: "NT", name: "Neamț"},
-	{code: "OT", name: "Olt"},
-	{code: "PH", name: "Prahova"},
-	{code: "SM", name: "Satu Mare"},
-	{code: "SJ", name: "Sălaj"},
-	{code: "SB", name: "Sibiu"},
-	{code: "SV", name: "Suceava"},
-	{code: "TR", name: "Teleorman"},
-	{code: "TM", name: "Timiș"},
-	{code: "TL", name: "Tulcea"},
-	{code: "VS", name: "Vaslui"},
-	{code: "VL", name: "Vâlcea"},
-	{code: "VN", name: "Vrancea"},
+	{code: "AB", numericCode: "01", name: "Alba"},
+	{code: "AR", numericCode: "02", name: "Arad"},
+	{code: "AG", numericCode: "03", name: "Argeș"},
+	{code: "BC", numericCode: "04", name: "Bacău"},
+	{code: "BH", numericCode: "05", name: "Bihor"},
+	{code: "BN", numericCode: "06", name: "Bistrița-Năsăud"},
+	{code: "BT", numericCode: "07", name: "Botoșani"},
+	{code: "BV", numericCode: "08", name: "Brașov"},
+	{code: "BR", numericCode: "09", name: "Brăila"},
+	{code: "B", numericCode: "40", name: "București"},
+	{code: "BZ", numericCode: "10", name: "Buzău"},
+	{code: "CS", numericCode: "11", name: "Caraș-Severin"},
+	{code: "CL", numericCode: "51", name: "Călărași"},
+	{code: "CJ", numericCode: "12", name: "Cluj"},
+	{code: "CT", numericCode: "13", name: "Constanța"},
+	{code: "CV", numericCode: "14", name: "Covasna"},
+	{code: "DB", numericCode: "15", name: "Dâmbovița"},
+	{code: "DJ", numericCode: "16", name: "Dolj"},
+	{code: "GL", numericCode: "17", name: "Galați"},
+	{code: "GR", numericCode: "52", name: "Giurgiu"},
+	{code: "GJ", numericCode: "18", name: "Gorj"},
+	{code: "HR", numericCode: "19", name: "Harghita"},
+	{code: "HD", numericCode: "20", name: "Hunedoara"},
+	{code: "IL", numericCode: "21", name: "Ialomița"},
+	{code: "IS", numericCode: "22", name: "Iași"},
+	{code: "IF", numericCode: "23", name: "Ilfov"},
+	{code: "MM", numericCode: "24", name: "Maramureș"},
+	{code: "MH", numericCode: "25", name: "Mehedinți"},
+	{code: "MS", numericCode: "26", name: "Mureș"},
+	{code: "NT", numericCode: "27", name: "Neamț"},
+	{code: "OT", numericCode: "28", name: "Olt"},
+	{code: "PH", numericCode: "29", name: "Prahova"},
+	{code: "SM", numericCode: "30", name: "Satu Mare"},
+	{code: "SJ", numericCode: "31", name: "Sălaj"},
+	{code: "SB", numericCode: "32", name: "Sibiu"},
+	{code: "SV", numericCode: "33", name: "Suceava"},
+	{code: "TR", numericCode: "34", name: "Teleorman"},
+	{code: "TM", numericCode: "35", name: "Timiș"},
+	{code: "TL", numericCode: "36", name: "Tulcea"},
+	{code: "VS", numericCode: "37", name: "Vaslui"},
+	{code: "VL", numericCode: "38", name: "Vâlcea"},
+	{code: "VN", numericCode: "39", name: "Vrancea"},
 }
 
 var (
-	byName map[string]County
-	byCode map[string]County
-	byKey  map[string]County
+	byName        map[string]County
+	byCode        map[string]County
+	byNumericCode map[string]County
+	byKey         map[string]County
 )
 
 var countyPrefixes = []string{"JUDETUL", "JUD.", "MUNICIPIUL"}
@@ -71,10 +73,12 @@ var countyPrefixes = []string{"JUDETUL", "JUD.", "MUNICIPIUL"}
 func init() {
 	byName = make(map[string]County, len(counties))
 	byCode = make(map[string]County, len(counties))
+	byNumericCode = make(map[string]County, len(counties))
 	byKey = make(map[string]County, len(counties))
 	for _, c := range counties {
 		byName[c.name] = c
 		byCode[c.code] = c
+		byNumericCode[c.numericCode] = c
 		byKey[normalizeKey(c.name)] = c
 	}
 }
@@ -104,6 +108,17 @@ func ParseCode(raw string) (County, error) {
 	return County{}, ErrUnknown
 }
 
+func ParseNumericCode(raw string) (County, error) {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) == 1 && trimmed[0] >= '1' && trimmed[0] <= '9' {
+		trimmed = "0" + trimmed
+	}
+	if c, ok := byNumericCode[trimmed]; ok {
+		return c, nil
+	}
+	return County{}, ErrUnknown
+}
+
 func Lookup(raw string) (County, bool) {
 	return Match(raw, raw)
 }
@@ -122,6 +137,10 @@ func Match(code, name string) (County, bool) {
 
 func (c County) Code() string {
 	return c.code
+}
+
+func (c County) NumericCode() string {
+	return c.numericCode
 }
 
 func (c County) String() string {

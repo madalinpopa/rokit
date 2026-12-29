@@ -130,6 +130,46 @@ func TestParseCode_failed(t *testing.T) {
 	}
 }
 
+func TestParseNumericCode_success(t *testing.T) {
+	t.Parallel()
+
+	for _, c := range county.All() {
+		t.Run(c.NumericCode(), func(t *testing.T) {
+			t.Parallel()
+
+			got, err := county.ParseNumericCode(" " + c.NumericCode() + " ")
+			if err != nil {
+				t.Fatalf("ParseNumericCode(%q) error = %v", c.NumericCode(), err)
+			}
+			if got != c {
+				t.Errorf("ParseNumericCode(%q) = %+v, want %+v", c.NumericCode(), got, c)
+			}
+		})
+	}
+
+	t.Run("accepts single-digit code", func(t *testing.T) {
+		t.Parallel()
+
+		got, err := county.ParseNumericCode("4")
+		if err != nil {
+			t.Fatalf("ParseNumericCode(\"4\") error = %v", err)
+		}
+		if got.String() != "Bacău" || got.NumericCode() != "04" {
+			t.Errorf("ParseNumericCode(\"4\") = (%q, %q), want (Bacău, 04)", got.String(), got.NumericCode())
+		}
+	})
+}
+
+func TestParseNumericCode_failed(t *testing.T) {
+	t.Parallel()
+
+	for _, raw := range []string{"", "0", "00", "41", "49", "50", "53", "70", "AB"} {
+		if _, err := county.ParseNumericCode(raw); !errors.Is(err, county.ErrUnknown) {
+			t.Errorf("ParseNumericCode(%q) error = %v, want %v", raw, err, county.ErrUnknown)
+		}
+	}
+}
+
 func TestMatch_success(t *testing.T) {
 	t.Parallel()
 
