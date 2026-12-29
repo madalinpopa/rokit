@@ -37,11 +37,22 @@ type Client struct {
 
 	cacheMu sync.Mutex
 	cache   map[string]cachedCompany
+
+	inflightMu sync.Mutex
+	inflight   map[string]*inflightCall
 }
 
 type cachedCompany struct {
 	company Company
 	expires time.Time
+}
+
+type inflightCall struct {
+	done    chan struct{}
+	cancel  context.CancelFunc
+	waiters int
+	company Company
+	err     error
 }
 
 func NewClient(opts ...Option) (*Client, error) {
@@ -74,6 +85,7 @@ func NewClient(opts ...Option) (*Client, error) {
 		cacheCapacity:  cfg.cacheCapacity,
 		bodyLimit:      cfg.bodyLimit,
 		cache:          map[string]cachedCompany{},
+		inflight:       map[string]*inflightCall{},
 	}, nil
 }
 
@@ -86,10 +98,12 @@ func (c *Client) Lookup(ctx context.Context, id cui.CUI) (Company, error) {
 		c.logger.InfoContext(ctx, "company lookup", "outcome", "cached", "duration", time.Since(start))
 		return company, nil
 	}
-	company, err := c.fetch(ctx, id)
+	company, fromCache, err := c.fetchCoalesced(ctx, id)
 	switch {
+	case fromCache:
+		c.logger.InfoContext(ctx, "company lookup", "outcome", "cached", "duration", time.Since(start))
+		return company, nil
 	case err == nil:
-		c.store(id, company)
 		c.logger.InfoContext(ctx, "company lookup", "outcome", "found", "duration", time.Since(start))
 		return company, nil
 	case errors.Is(err, ErrNotFound):
@@ -101,6 +115,60 @@ func (c *Client) Lookup(ctx context.Context, id cui.CUI) (Company, error) {
 	default:
 		c.logger.WarnContext(ctx, "company lookup", "outcome", "unavailable", "duration", time.Since(start), "err", err)
 		return Company{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+}
+
+func (c *Client) fetchCoalesced(ctx context.Context, id cui.CUI) (Company, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return Company{}, false, err
+	}
+	key := id.String()
+	c.inflightMu.Lock()
+	if company, ok := c.cached(id); ok {
+		c.inflightMu.Unlock()
+		return company, true, nil
+	}
+	call, exists := c.inflight[key]
+	if !exists {
+		fetchCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		call = &inflightCall{
+			done:   make(chan struct{}),
+			cancel: cancel,
+		}
+		c.inflight[key] = call
+		go func() {
+			defer cancel()
+			company, err := c.fetch(fetchCtx, id)
+			if err == nil {
+				c.store(id, company)
+			}
+			call.company = company
+			call.err = err
+			c.inflightMu.Lock()
+			if c.inflight[key] == call {
+				delete(c.inflight, key)
+			}
+			c.inflightMu.Unlock()
+			close(call.done)
+		}()
+	}
+	call.waiters++
+	c.inflightMu.Unlock()
+
+	select {
+	case <-call.done:
+		return call.company, false, call.err
+	case <-ctx.Done():
+		c.inflightMu.Lock()
+		call.waiters--
+		if call.waiters == 0 {
+			if c.inflight[key] == call {
+				delete(c.inflight, key)
+			}
+			call.cancel()
+		}
+		c.inflightMu.Unlock()
+		return Company{}, false, ctx.Err()
 	}
 }
 
@@ -132,11 +200,7 @@ func (c *Client) fetch(ctx context.Context, id cui.CUI) (Company, error) {
 }
 
 func (c *Client) post(ctx context.Context, id cui.CUI) ([]byte, error) {
-	number, err := strconv.ParseInt(id.String(), 10, 64)
-	if err != nil {
-		return nil, fmt.Errorf("parse CUI: %v", err)
-	}
-	payload, err := json.Marshal([]lookupRequest{{CUI: number, Date: c.now().In(c.location).Format(time.DateOnly)}})
+	payload, err := json.Marshal([]lookupRequest{{CUI: id.Int64(), Date: c.now().In(c.location).Format(time.DateOnly)}})
 	if err != nil {
 		return nil, fmt.Errorf("encode request: %v", err)
 	}

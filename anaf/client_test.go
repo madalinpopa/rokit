@@ -505,20 +505,21 @@ func TestLookupThrottle_success(t *testing.T) {
 			var burst atomic.Int32
 			httpClient := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				body, _ := io.ReadAll(req.Body)
-				response := strings.Replace(found(`"denumire":"Alta SRL"`, ""), `"cui":`+testCUI, `"cui":14399840`, 1)
-				if strings.Contains(string(body), testCUI) {
-					burst.Add(1)
-					response = `{"found":[],"notFound":[` + testCUI + `]}`
+				if strings.Contains(string(body), "14399840") {
+					response := strings.Replace(found(`"denumire":"Alta SRL"`, ""), `"cui":`+testCUI, `"cui":14399840`, 1)
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(response))}, nil
 				}
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(response))}, nil
+				burst.Add(1)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"found":[],"notFound":[]}`))}, nil
 			})}
 			client := newClient(t, anaf.WithHTTPClient(httpClient))
 			start := time.Now()
 
+			distinctCUIs := []string{"19", "27", "35", "43", "51", "60", "78", "86", "94", "108"}
 			var wg sync.WaitGroup
-			for range 10 {
+			for _, raw := range distinctCUIs {
 				wg.Go(func() {
-					_, _ = client.Lookup(t.Context(), parseCUI(t, testCUI))
+					_, _ = client.Lookup(t.Context(), parseCUI(t, raw))
 				})
 			}
 			wg.Wait()
@@ -533,6 +534,131 @@ func TestLookupThrottle_success(t *testing.T) {
 			if got.Name != "Alta SRL" || time.Since(start) > 5*time.Second {
 				t.Errorf("Lookup() after the burst = %q at %v, want Alta SRL within 5s", got.Name, time.Since(start))
 			}
+		})
+	})
+}
+
+func TestLookupCoalescing_success(t *testing.T) {
+	t.Parallel()
+
+	t.Run("coalesces concurrent lookups for the same CUI into one upstream request", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			var calls atomic.Int32
+			httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				if calls.Add(1) == 1 {
+					<-release
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(found(`"denumire":"Ferma Verde SRL"`, ""))),
+				}, nil
+			})}
+			client := newClient(t, anaf.WithHTTPClient(httpClient))
+			id := parseCUI(t, testCUI)
+
+			const callers = 5
+			results := make([]anaf.Company, callers)
+			errs := make([]error, callers)
+			var wg sync.WaitGroup
+			for i := range callers {
+				wg.Go(func() {
+					results[i], errs[i] = client.Lookup(t.Context(), id)
+				})
+			}
+			synctest.Wait()
+			close(release)
+			wg.Wait()
+
+			if got := calls.Load(); got != 1 {
+				t.Fatalf("upstream calls = %d, want 1", got)
+			}
+			for i := range callers {
+				if errs[i] != nil {
+					t.Errorf("caller %d error = %v", i, errs[i])
+				}
+				if results[i].Name != "Ferma Verde SRL" {
+					t.Errorf("caller %d name = %q, want Ferma Verde SRL", i, results[i].Name)
+				}
+			}
+		})
+	})
+
+	t.Run("canceling one caller does not cancel the shared request for another", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			httpClient := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				select {
+				case <-release:
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body:       io.NopCloser(strings.NewReader(found(`"denumire":"Ferma Verde SRL"`, ""))),
+					}, nil
+				case <-req.Context().Done():
+					return nil, req.Context().Err()
+				}
+			})}
+			client := newClient(t, anaf.WithHTTPClient(httpClient))
+			id := parseCUI(t, testCUI)
+
+			ctx1, cancel1 := context.WithCancel(t.Context())
+			defer cancel1()
+
+			var err1, err2 error
+			var got2 anaf.Company
+			var wg sync.WaitGroup
+			wg.Go(func() {
+				_, err1 = client.Lookup(ctx1, id)
+			})
+			wg.Go(func() {
+				got2, err2 = client.Lookup(t.Context(), id)
+			})
+			synctest.Wait()
+			cancel1()
+			synctest.Wait()
+			close(release)
+			wg.Wait()
+
+			if !errors.Is(err1, context.Canceled) {
+				t.Errorf("canceled caller error = %v, want %v", err1, context.Canceled)
+			}
+			if err2 != nil || got2.Name != "Ferma Verde SRL" {
+				t.Errorf("remaining caller = (%q, %v), want (Ferma Verde SRL, nil)", got2.Name, err2)
+			}
+		})
+	})
+
+	t.Run("canceling all callers cancels the upstream request", func(t *testing.T) {
+		t.Parallel()
+
+		synctest.Test(t, func(t *testing.T) {
+			canceled := make(chan struct{})
+			httpClient := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				<-req.Context().Done()
+				close(canceled)
+				return nil, req.Context().Err()
+			})}
+			client := newClient(t, anaf.WithHTTPClient(httpClient))
+			id := parseCUI(t, testCUI)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+			go func() {
+				_, err := client.Lookup(ctx, id)
+				done <- err
+			}()
+
+			synctest.Wait()
+			cancel()
+
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Errorf("Lookup() error = %v, want %v", err, context.Canceled)
+			}
+			<-canceled
 		})
 	})
 }
