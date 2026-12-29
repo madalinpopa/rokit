@@ -45,7 +45,6 @@ jobs:
         uses: golangci/golangci-lint-action@v10
         with:
           version: v2.16.0
-          args: run ./...
 
       - name: Test
         run: go test -race -count=1 -cover ./...
